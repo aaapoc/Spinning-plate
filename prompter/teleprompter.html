@@ -127,6 +127,13 @@ body.mode-operator #op{display:grid}
 .pill.ok{color:var(--cyan);border-color:var(--cyan-dim)}
 .pill.ok .lamp{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
 .pill.warn{color:var(--silk)}
+/* deck pill: lit when this console is the one Companion / Stream Deck commands drive */
+#deckpill{display:none;cursor:pointer;white-space:nowrap}
+body.net #deckpill{display:inline-flex}
+#deckpill.ok{color:var(--cyan);border-color:var(--cyan-dim)}
+#deckpill.ok .lamp{background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+#deckpill.hit .lamp{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+#deckpill.err .lamp{background:var(--tally);box-shadow:0 0 8px var(--tally)}
 #rail .sp{flex:1}
 .rbtn{padding:5px 9px;border:1px solid var(--rule);color:var(--silk);font:600 9px/1 var(--ui);letter-spacing:.12em;text-transform:uppercase}
 .rbtn:hover{border-color:var(--rule-hi);color:var(--read)}
@@ -363,6 +370,17 @@ body.rolling #tally{background:var(--tally);box-shadow:0 0 10px var(--tally)}
   #tabs .mini{display:none}
 }
 @media (min-width:881px){ #sheetbtn{display:none} }
+@media (max-width:560px){
+  #op{grid-template-columns:minmax(0,1fr)}
+  #rail{gap:8px;padding:0 10px}
+  #openDisp{display:none}
+  #deckpill .dk-o{display:none}
+  #btnrow{gap:5px}
+  .tb{min-width:0;flex:1 1 0;padding:12px 2px}
+  #roll{flex:1.6 1 0}
+  #tally{margin:0}
+  #deck .wpm .val{min-width:30px;text-align:right}
+}
 
 @media (prefers-reduced-motion:reduce){
   *{transition-duration:.01ms !important}
@@ -403,6 +421,7 @@ body.rolling #tally{background:var(--tally);box-shadow:0 0 10px var(--tally)}
   <div id="rail">
     <span class="mark"><i>▮</i> Prompter</span>
     <span class="pill" id="link"><span class="lamp"></span><span id="linktx">Local</span></span>
+    <span class="pill" id="deckpill" title="Stream Deck / Companion commands"><span class="lamp"></span><span id="decktx">Deck</span></span>
     <span class="sp"></span>
     <button class="rbtn" id="sheetbtn">Setup</button>
     <button class="rbtn" id="openDisp">Open talent screen</button>
@@ -635,11 +654,22 @@ function parseScript(text){
 
 const NOTE_RE = /\(\((.+?)\)\)/g;
 
+/* talent text with the notes taken out, along with the space before each one
+   and any line that held nothing but a note */
+function stripNotes(text){
+  return text.split('\n').map(line => {
+    const s = line.replace(/[ \t]*\(\(.+?\)\)/g, '').replace(/^[ \t]+/, '');
+    return (!s.trim() && line.trim()) ? null : s;
+  }).filter(s => s !== null).join('\n');
+}
+
 function blockHTML(b, forDisplay, hideNotes){
   if(b.type === 'section') return esc(b.text);
-  let visible = b.text;
-  if(forDisplay && hideNotes) visible = visible.replace(NOTE_RE,'');
-  if(forDisplay && hideNotes && !visible.trim()) return '';
+  if(forDisplay){
+    const visible = stripNotes(b.text);
+    if(visible.trim()) return esc(visible).replace(/\n/g,'<br>');
+    return hideNotes ? '' : '&nbsp;';          // a paragraph that is only a note
+  }
   return esc(b.text).replace(/\(\((.+?)\)\)/g, (m,p) => '<span class="note">((' + p + '))</span>').replace(/\n/g,'<br>');
 }
 
@@ -704,7 +734,9 @@ function posNow(){ return clamp(rawPos(), 0, maxPos()); }
 function setTransport(patch, broadcast){
   const t = S.transport;
   const p = posNow();
+  if(patch.playing === false) cancelLeadIn();
   Object.assign(t, { anchor: p, anchorTime: now() }, patch);
+  t.wpm = S.wpm;                       // carried along so every console shows the same pace
   if(broadcast !== false) send({ type:'transport', t: Object.assign({}, t) });
   paintTransport();
 }
@@ -723,6 +755,7 @@ function wpmForSpeed(speed){
 function applyPace(wpm, broadcast){
   S.wpm = clamp(Math.round(wpm), 40, 400);
   setTransport({ speed: speedForWpm(S.wpm) }, broadcast);
+  postStatus();
 }
 
 /* ════════ sync layer ════════ */
@@ -731,6 +764,10 @@ function applyPace(wpm, broadcast){
    server — SSE down + POST up, several devices on one network        */
 const Sync = {
   mode:'local', bc:null, es:null, base:'', onmsg:null, ok:false,
+  ready:null,          // settles once the first connection attempt is done
+  session:false,       // the server already holds a script from an earlier console
+  primary:null,        // id of the console that HTTP / Companion commands drive
+  opened:0,
 
   start(){
     try{
@@ -739,7 +776,7 @@ const Sync = {
     }catch(err){ this.bc = null; }
     const guess = store.get('server');
     const sameOrigin = /^https?:/.test(location.protocol) ? location.origin : '';
-    this.connect(guess || sameOrigin, true);
+    this.ready = this.connect(guess || sameOrigin, true);
   },
 
   async connect(base, quiet){
@@ -750,6 +787,7 @@ const Sync = {
       if(!r.ok) throw 0;
       const j = await r.json();
       clockOffset = (j.t || Date.now()) - Date.now();
+      this.session = !!j.session;
       this.base = base;
       store.set('server', base);
       this._openStream();
@@ -757,23 +795,46 @@ const Sync = {
       if(!quiet) toast('Linked · ' + base.replace(/^https?:\/\//,''));
       return true;
     }catch(e){
+      if(this.mode === 'server' && this.ok && this.base && base !== this.base){
+        /* a mistyped address should not drop a link that works */
+        if(!quiet) toast('No prompter server at that address · still linked to ' + this.base.replace(/^https?:\/\//,''));
+        return false;
+      }
       this._setMode('local');
       if(!quiet) toast('No prompter server at that address');
       return false;
     }
   },
 
+  /* the role rides on the stream URL so the server knows which connections are
+     operator consoles; reopened once the role is picked on the boot screen */
+  reopen(){ if(this.es && this.base) this._openStream(); },
+
   _openStream(){
     if(this.es) this.es.close();
-    const es = new EventSource(this.base + '/sync/events?id=' + ME);
+    this.primary = null;
+    const es = new EventSource(this.base + '/sync/events?id=' + ME + '&role=' + (role || ''));
     this.es = es;
     es.onmessage = ev => {
       let m; try{ m = JSON.parse(ev.data); }catch(e){ return; }
       if(m.__t) clockOffset = m.__t - Date.now();
       this._in(m);
     };
-    es.onopen = () => { this.ok = true; paintLink(); };
+    es.onopen = () => {
+      this.ok = true; paintLink();
+      if(role === 'operator') this._rejoin(++this.opened > 1);
+    };
     es.onerror = () => { this.ok = false; paintLink(); };
+  },
+
+  /* after a reconnect, re-seed a server that restarted and lost the session */
+  async _rejoin(again){
+    postStatus(true);
+    if(!again) return;
+    try{
+      const j = await (await fetch(this.base + '/sync/hello', { cache:'no-store' })).json();
+      if(!j.session && isLead()) pushAll();
+    }catch(e){}
   },
 
   _setMode(m){ this.mode = m; this.ok = (m === 'server') ? this.ok : !!this.bc; paintLink(); },
@@ -795,9 +856,50 @@ const Sync = {
 };
 function send(msg){ Sync.send(msg); }
 
+/* With several consoles on the server, one of them leads: it answers new talent
+   screens, re-measures when the talent screen changes, and runs HTTP commands. */
+function isLead(){ return Sync.mode !== 'server' || !Sync.primary || Sync.primary === ME; }
+
+/* cue map + pace for GET /cmd/state, so Companion feedback works without
+   waking this tab */
+function statusPayload(){
+  return {
+    id: ME, wpm: S.wpm, contentH: Math.round(contentH),
+    tops: blocks.map((b,i) => blockTops[i] === undefined ? null : Math.round(blockTops[i])),
+    kinds: blocks.map(b => b.type === 'section' ? 's' : 'p'),
+    labels: blocks.map(b => (b.type === 'section' ? b.text : stripNotes(b.text)).replace(/\s+/g,' ').trim().slice(0,60)),
+    font: S.style.fontSize, mirror: !!S.style.mirrorH, name: S.scriptName, words: wordCount()
+  };
+}
+function postStatus(nowNow){
+  if(role !== 'operator' || Sync.mode !== 'server' || !Sync.base) return;
+  clearTimeout(postStatus._t);
+  const go = () => fetch(Sync.base + '/cmd/status', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(statusPayload())
+  }).catch(()=>{});
+  if(nowNow) go(); else postStatus._t = setTimeout(go, 120);
+}
+
+function paintDeck(flash){
+  const el = $('#deckpill'); if(!el) return;
+  document.body.classList.toggle('net', Sync.mode === 'server');
+  const mine = Sync.mode === 'server' && isLead();
+  el.classList.toggle('ok', mine);
+  $('#decktx').innerHTML = mine ? 'Deck' : 'Deck<span class="dk-o"> · other</span>';
+  el.title = mine
+    ? 'Stream Deck / Companion commands run on this console'
+    : 'Another console runs Stream Deck commands. Click to take them here.';
+  if(flash){
+    el.classList.remove('hit','err'); void el.offsetWidth;
+    el.classList.add(flash);
+    clearTimeout(paintDeck._t); paintDeck._t = setTimeout(() => el.classList.remove('hit','err'), 260);
+  }
+}
+
 function paintLink(){
   const el = $('#link'), tx = $('#linktx');
   if(!el) return;
+  paintDeck();
   el.classList.toggle('ok', Sync.mode === 'server' && Sync.ok);
   el.classList.toggle('warn', !(Sync.mode === 'server' && Sync.ok));
   tx.textContent = Sync.mode === 'server'
@@ -812,32 +914,63 @@ function paintLink(){
 }
 
 /* ════════ message handling ════════ */
+/* Messages marked __replay are the server's copy of the session, sent to a
+   device that has just connected: adopt them, never answer them. */
 function handle(m){
+  const op = role === 'operator';
+  const live = !m.__replay;
   switch(m.type){
     case 'hello':
-      if(role === 'operator') pushAll();
+      if(op && isLead()) pushAll();
       break;
     case 'script':
       S.scriptText = m.text; S.scriptName = m.name || 'Untitled';
       blocks = parseScript(S.scriptText);
-      if(role === 'operator'){ $('#script').value = S.scriptText; buildCueList(); }
-      layoutDisplay(); layoutPreview();
+      if(op){ $('#script').value = S.scriptText; buildCueList(); measureLayout(); }
+      layoutDisplay();
       break;
-    case 'style':
+    case 'style': {
+      const loc = op ? locate(posNow()) : null;
       Object.assign(S.style, m.style);
-      if(role === 'operator') paintStyleControls();
-      layoutDisplay(); layoutPreview();
+      layoutDisplay();
+      if(op){
+        paintStyleControls();
+        if(live && isLead()) reflow(loc);   // another console changed the type: keep the place
+        else measureLayout();
+      }
       break;
+    }
     case 'transport':
       Object.assign(S.transport, m.t);
-      if(role === 'operator'){ S.wpm = clamp(Math.round(wpmForSpeed(S.transport.speed)), 40, 400); paintTransport(); }
+      if(op){
+        if(m.t && m.t.wpm) S.wpm = m.t.wpm;
+        else if(contentH > 1 && wordCount()) S.wpm = clamp(Math.round(wpmForSpeed(S.transport.speed)), 40, 400);
+        paintTransport();
+      }
       break;
-    case 'viewport':
-      dispW = m.w; dispH = m.h; contentH = m.contentH;
-      if(role === 'operator'){ layoutPreview(); paintTransport(); }
+    case 'viewport': {
+      const resized = m.w !== dispW || m.h !== dispH;
+      const loc = op && resized ? locate(posNow()) : null;
+      dispW = m.w; dispH = m.h;
+      if(!op){ contentH = m.contentH; break; }
+      /* the talent screen changed size: re-wrap the preview, hold the place,
+         and keep the pace in words per minute */
+      if(resized && live && isLead()) reflow(loc);
+      else { measureLayout(); if(contentH <= 1) contentH = m.contentH; }
+      paintTransport();
       break;
+    }
     case 'leadin':
       if(role === 'display') runLeadIn(m.n);
+      break;
+    case 'roster':
+      Sync.primary = m.primary || null;
+      paintDeck();
+      if(op) postStatus();
+      break;
+    case 'cmd':
+      /* HTTP / Companion command. Only the operator console the server picked runs it. */
+      if(op && live && (!m.to || m.to === ME)) runCmd(m);
       break;
   }
 }
@@ -892,7 +1025,7 @@ function paintDisplay(){
 
 function runLeadIn(n){
   const el = $('#leadin');
-  if(!n){ el.classList.remove('on'); return; }
+  if(!n){ clearInterval(runLeadIn._i); el.classList.remove('on'); return; }
   let k = n;
   el.classList.add('on'); el.textContent = k;
   clearInterval(runLeadIn._i);
@@ -937,18 +1070,21 @@ function paintPreview(){
 
 /* cue list — the operator's map of the read */
 let cueEls = [], blockTops = [];
+let paraIdx = [];      // block index of cue 1, 2, 3 … (paragraphs only, as numbered in the list)
 
 function buildCueList(){
   const list = $('#cuelist');
   list.innerHTML = '';
   cueEls = [];
+  paraIdx = [];
   blocks.forEach((b,i) => {
+    if(b.type !== 'section') paraIdx.push(i);
     const row = document.createElement('div');
     row.className = 'cue ' + b.type;
     row.dataset.i = i;
     const no = document.createElement('div');
     no.className = 'no';
-    no.textContent = b.type === 'section' ? '§' : String(i+1).padStart(2,'0');
+    no.textContent = b.type === 'section' ? '§' : String(paraIdx.length).padStart(2,'0');
     const tx = document.createElement('div');
     tx.className = 'tx';
     tx.innerHTML = b.type === 'section'
@@ -961,7 +1097,10 @@ function buildCueList(){
     list.appendChild(row);
     cueEls.push(row);
   });
-  $('#blockcount').textContent = blocks.length ? blocks.length + ' cue points · ' + wordCount() + ' words' : '';
+  const secs = blocks.length - paraIdx.length;
+  $('#blockcount').textContent = blocks.length
+    ? paraIdx.length + ' cue points · ' + (secs ? secs + (secs === 1 ? ' section · ' : ' sections · ') : '') + wordCount() + ' words'
+    : '';
   measureBlocks();
 }
 
@@ -971,8 +1110,48 @@ function measureBlocks(){
   const track = $('#pvtrack');
   if(!track) return;
   Array.from(track.children).forEach(el => {
+    if(el.classList.contains('hidden-blk')) return;   // not on the talent screen: no position
     blockTops[+el.dataset.i] = el.offsetTop;
   });
+  postStatus();
+}
+
+/* Lay the preview out at the talent screen's size and read back its geometry.
+   Synchronous, so it also works when this tab is in the background. */
+function measureLayout(){
+  if(role !== 'operator') return;
+  layoutPreview();
+  const ch = $('#pvtrack').scrollHeight;
+  if(ch > 1) contentH = ch;
+  measureBlocks();
+}
+
+/* A place in the script as paragraph + fraction, which survives a re-wrap. */
+function blockSpan(i){
+  let next = contentH;
+  for(let k = i+1; k < blockTops.length; k++) if(blockTops[k] !== undefined){ next = blockTops[k]; break; }
+  return Math.max(1, next - blockTops[i]);
+}
+function locate(p){
+  let i = -1;
+  for(let k = 0; k < blockTops.length; k++){
+    if(blockTops[k] === undefined) continue;
+    if(blockTops[k] <= p) i = k; else break;
+  }
+  return i < 0 ? { i:-1, px:p } : { i, f:(p - blockTops[i]) / blockSpan(i) };
+}
+function unlocate(loc){
+  if(!loc || loc.i < 0 || blockTops[loc.i] === undefined) return loc && loc.i < 0 ? loc.px : posNow();
+  return blockTops[loc.i] + loc.f * blockSpan(loc.i);
+}
+
+/* re-measure after a layout change, put the read line back where it was,
+   and keep the pace in words per minute */
+function reflow(loc){
+  measureLayout();
+  const patch = { speed: speedForWpm(S.wpm) };
+  if(loc){ patch.anchor = clamp(unlocate(loc), 0, maxPos()); patch.anchorTime = now(); }
+  setTransport(patch);
 }
 
 function currentBlock(){
@@ -987,12 +1166,18 @@ function currentBlock(){
 
 function cueBlock(i){
   measureBlocks();
-  const top = blockTops[i];
-  if(top === undefined) return;
+  /* a paragraph that is only a note has no place on the talent screen:
+     land on the next one that does (or the last one before it) */
+  let j = i;
+  while(j < blocks.length && blockTops[j] === undefined) j++;
+  if(j >= blocks.length){ j = i; while(j >= 0 && blockTops[j] === undefined) j--; }
+  const top = blockTops[j];
+  if(top === undefined) return false;
   const patch = { anchor: top, anchorTime: now() };
   if(S.pauseOnJump) patch.playing = false;
   setTransport(patch);
   scrollCueIntoView(i, true);
+  return true;
 }
 
 let lastLive = -1;
@@ -1039,11 +1224,15 @@ function paintTransport(){
 /* ════════ operator loop ════════ */
 function opLoop(){
   paintPreview(); paintCueList(); paintTransport();
-  if(S.transport.playing && rawPos() >= maxPos()){
+  requestAnimationFrame(opLoop);
+}
+/* on a timer rather than in the frame loop, so it still fires when the
+   console tab is in the background */
+function checkEnd(){
+  if(S.transport.playing && rawPos() >= maxPos() && isLead()){
     setTransport({ playing:false });
     toast('End of script');
   }
-  requestAnimationFrame(opLoop);
 }
 function dispLoop(){ paintDisplay(); requestAnimationFrame(dispLoop); }
 
@@ -1051,14 +1240,11 @@ function dispLoop(){ paintDisplay(); requestAnimationFrame(dispLoop); }
    OPERATOR WIRING
    ════════════════════════════════════════════════════ */
 function pushStyle(){
+  const loc = locate(posNow());
   send({ type:'style', style: Object.assign({}, S.style) });
-  layoutPreview();
-  requestAnimationFrame(() => {
-    const ch = $('#pvtrack').scrollHeight;
-    if(ch > 1){ contentH = ch; }
-    measureBlocks();
-    applyPace(S.wpm);
-  });
+  /* the leading console re-anchors so the talent keeps their place and the
+     pace stays in words per minute; another console leaves that to it */
+  if(isLead()) reflow(loc); else measureLayout();
 }
 
 function setSeg(id, value){
@@ -1149,7 +1335,7 @@ function wireOperator(){
 
   /* transport */
   $('#roll').addEventListener('click', () => togglePlay());
-  $('#toTop').addEventListener('click', () => setTransport({ anchor:0, anchorTime:now(), playing:false }));
+  $('#toTop').addEventListener('click', goTop);
   $('#backBlk').addEventListener('click', () => stepBlock(-1));
   $('#fwdBlk').addEventListener('click', () => stepBlock(1));
   $('#nudgeUp').addEventListener('click', () => nudge(-1));
@@ -1179,6 +1365,14 @@ function wireOperator(){
   });
   $('#srvUrl').addEventListener('keydown', e => { if(e.key==='Enter') $('#srvGo').click(); });
 
+  /* Stream Deck / Companion: take the commands on this console */
+  $('#deckpill').addEventListener('click', () => {
+    if(Sync.mode !== 'server') return;
+    fetch(Sync.base + '/cmd/claim', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: ME })
+    }).then(() => toast('Stream Deck commands now run on this console')).catch(()=>{});
+  });
+
   /* mobile setup sheet */
   $('#sheetbtn').addEventListener('click', () => {
     document.body.classList.toggle('sheet');
@@ -1197,26 +1391,37 @@ function wireOperator(){
   document.addEventListener('keydown', opKeys);
 }
 
+let leadTimer = 0;
 function togglePlay(){
+  if(leadTimer){ cancelLeadIn(); toast('Lead-in cancelled'); return; }   // hold during the count
   const willPlay = !S.transport.playing;
   const lead = S.style.leadin;
   if(willPlay && lead > 0 && posNow() < 2){
     send({ type:'leadin', n: lead });
     runLeadInLocalCue(lead);
-    setTimeout(() => setTransport({ playing:true }), lead * 1000);
+    leadTimer = setTimeout(() => { leadTimer = 0; setTransport({ playing:true }); }, lead * 1000);
     toast(lead + ' second lead-in');
     return;
   }
   setTransport({ playing: willPlay });
 }
+function cancelLeadIn(){
+  if(!leadTimer) return;
+  clearTimeout(leadTimer); leadTimer = 0;
+  send({ type:'leadin', n: 0 });
+  runLeadInLocalCue(0);
+}
 function runLeadInLocalCue(n){
-  let k = n;
   const tag = $('#pvbox');
-  const orig = tag.dataset.tag;
+  clearInterval(runLeadInLocalCue._i);
+  if(runLeadInLocalCue._orig !== undefined){ tag.dataset.tag = runLeadInLocalCue._orig; runLeadInLocalCue._orig = undefined; }
+  if(!n) return;
+  let k = n;
+  runLeadInLocalCue._orig = tag.dataset.tag;
   tag.dataset.tag = 'Lead-in ' + k;
-  const i = setInterval(() => {
+  runLeadInLocalCue._i = setInterval(() => {
     k--;
-    if(k <= 0){ clearInterval(i); tag.dataset.tag = orig; }
+    if(k <= 0) runLeadInLocalCue(0);
     else tag.dataset.tag = 'Lead-in ' + k;
   }, 1000);
 }
@@ -1232,6 +1437,70 @@ function nudge(dir){
   setTransport({ anchor: clamp(posNow() + dir*step, 0, maxPos()), anchorTime: now() });
 }
 
+/* ════════ HTTP / Companion commands ════════
+   The server sends {type:'cmd', action, value, id, to} to one console, waits for
+   this console to post its answer to /cmd/ack, and passes that back to Companion. */
+function setFont(px){
+  const v = clamp(Math.round(px), 18, 140);
+  if(v === S.style.fontSize) return false;
+  S.style.fontSize = v; paintStyleControls(); pushStyle();
+  return true;
+}
+function toggleStyle(key){ S.style[key] = !S.style[key]; paintStyleControls(); pushStyle(); }
+const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+const CMDS = {
+  roll(){
+    if(leadTimer) return 'Lead-in already running';
+    if(S.transport.playing) return 'Already rolling';
+    togglePlay();
+  },
+  hold(){
+    const was = S.transport.playing || leadTimer;
+    cancelLeadIn();
+    if(S.transport.playing) setTransport({ playing:false });
+    if(!was) return 'Already holding';
+  },
+  toggle(){ togglePlay(); },
+  nudge_up(v){ nudge(-num(v, 1)); },
+  nudge_down(v){ nudge(num(v, 1)); },
+  next_cue(){ stepBlock(1); },
+  prev_cue(){ stepBlock(-1); },
+  top(){ goTop(); },
+  faster(v){ applyPace(S.wpm + num(v, 5)); },
+  slower(v){ applyPace(S.wpm - num(v, 5)); },
+  set_wpm(v){
+    if(!(v >= 40 && v <= 400)) throw new Error('set_wpm takes 40 to 400, not ' + v);
+    applyPace(v);
+  },
+  font_up(v){ if(!setFont(S.style.fontSize + num(v, 4))) return 'Text is already at its largest'; },
+  font_down(v){ if(!setFont(S.style.fontSize - num(v, 4))) return 'Text is already at its smallest'; },
+  mirror_toggle(){ toggleStyle('mirrorH'); return S.style.mirrorH ? 'Mirrored' : 'Not mirrored'; },
+  goto_cue(v){
+    if(!paraIdx.length) throw new Error('No script is loaded');
+    const n = Math.round(v);
+    if(!(n >= 1 && n <= paraIdx.length)) throw new Error('There is no cue ' + v + ' — this script has ' + paraIdx.length);
+    cueBlock(paraIdx[n-1]);
+    if(blockTops[paraIdx[n-1]] === undefined) return 'Cue ' + n + ' is only a note, so the talent screen is on the next cue';
+  }
+};
+function runCmd(m){
+  let ok = true, error = null, note = null;
+  try{
+    const fn = CMDS[m.action];
+    if(!fn) throw new Error('This console does not know "' + m.action + '"');
+    const r = fn(m.value);
+    if(typeof r === 'string') note = r;
+  }catch(e){ ok = false; error = e && e.message ? e.message : String(e); }
+  paintDeck(ok ? 'hit' : 'err');
+  if(!ok) toast('Deck · ' + error);
+  if(Sync.mode !== 'server' || !Sync.base) return;
+  fetch(Sync.base + '/cmd/ack', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ id: m.id, ok, error, note, leadin: leadTimer ? S.style.leadin : 0,
+                           t: Object.assign({}, S.transport), status: statusPayload() })
+  }).catch(()=>{});
+}
+
 function opKeys(e){
   if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   const k = e.key;
@@ -1240,7 +1509,7 @@ function opKeys(e){
   if(k === 'ArrowUp'){ e.preventDefault(); nudge(e.shiftKey?-3:-1); return; }
   if(k === 'ArrowRight'){ e.preventDefault(); applyPace(S.wpm + (e.shiftKey?10:2)); return; }
   if(k === 'ArrowLeft'){ e.preventDefault(); applyPace(S.wpm - (e.shiftKey?10:2)); return; }
-  if(k === 'Home'){ e.preventDefault(); setTransport({ anchor:0, anchorTime:now(), playing:false }); return; }
+  if(k === 'Home'){ e.preventDefault(); goTop(); return; }
   if(k === '['){ S.style.fontSize = clamp(S.style.fontSize-2,18,140); paintStyleControls(); pushStyle(); return; }
   if(k === ']'){ S.style.fontSize = clamp(S.style.fontSize+2,18,140); paintStyleControls(); pushStyle(); return; }
   if(k === 'j' || k === 'J'){ stepBlock(-1); return; }
@@ -1254,26 +1523,62 @@ function loadScript(text, name){
   blocks = parseScript(text);
   send({ type:'script', text:text, name:S.scriptName });
   buildCueList();
-  layoutPreview();
-  requestAnimationFrame(() => {
-    contentH = $('#pvtrack').scrollHeight || contentH;
-    measureBlocks();
-    setTransport({ anchor:0, anchorTime:now(), playing:false });
-    applyPace(S.wpm);
-  });
+  measureLayout();
+  setTransport({ anchor:0, anchorTime:now(), playing:false, speed: speedForWpm(S.wpm) });
   saveToLibrary(S.scriptName, text);
 }
 
-/* very light RTF unwrap — enough for a Word "save as RTF" script */
+function goTop(){ setTransport({ anchor:0, anchorTime:now(), playing:false }); }
+
+/* RTF to plain text — enough for a script saved from Word, Pages or TextEdit.
+   Skips header groups (font and colour tables, style sheets, document info,
+   pictures) so none of that reaches the talent. */
+const CP1252 = {0x80:'€',0x82:'‚',0x83:'ƒ',0x84:'„',0x85:'…',0x86:'†',0x87:'‡',0x88:'ˆ',0x89:'‰',0x8a:'Š',0x8b:'‹',0x8c:'Œ',0x8e:'Ž',
+  0x91:'‘',0x92:'’',0x93:'“',0x94:'”',0x95:'•',0x96:'–',0x97:'—',0x98:'˜',0x99:'™',0x9a:'š',0x9b:'›',0x9c:'œ',0x9e:'ž',0x9f:'Ÿ'};
+const RTF_SKIP = /^(fonttbl|colortbl|stylesheet|info|listtable|listoverridetable|rsidtbl|generator|xmlnstbl|themedata|colorschememapping|latentstyles|datastore|pict|object|header|headerl|headerr|headerf|footer|footerl|footerr|footerf|fldinst|filetbl|revtbl)$/;
+const RTF_CHARS = { par:'\n', line:'\n', sect:'\n', page:'\n', tab:'\t', emdash:'—', endash:'–',
+  lquote:'‘', rquote:'’', ldblquote:'“', rdblquote:'”', bullet:'•', emspace:' ', enspace:' ' };
 function rtfToText(rtf){
-  return rtf
-    .replace(/\\'([0-9a-f]{2})/gi, (m,h) => String.fromCharCode(parseInt(h,16)))
-    .replace(/\\par[d]?\b/g,'\n')
-    .replace(/\{\\\*[^{}]*\}/g,'')
-    .replace(/\\[a-z]+-?\d* ?/gi,'')
-    .replace(/[{}]/g,'')
-    .replace(/\n{3,}/g,'\n\n')
-    .trim();
+  let out = '', i = 0, depth = 0, skipAt = -1, uc = 1;
+  const n = rtf.length;
+  while(i < n){
+    const c = rtf[i];
+    if(skipAt >= 0 && c === '\\'){ i += 2; continue; }
+    if(c === '{'){
+      depth++; i++;
+      if(skipAt < 0){
+        const m = /^\\(\*\\)?([a-zA-Z]+)/.exec(rtf.slice(i, i + 40));
+        if(m && (m[1] || RTF_SKIP.test(m[2]))) skipAt = depth;
+      }
+      continue;
+    }
+    if(c === '}'){ if(depth === skipAt) skipAt = -1; depth--; i++; continue; }
+    if(skipAt >= 0){ i++; continue; }
+    if(c === '\\'){
+      const nx = rtf[i+1];
+      if(nx === '\\' || nx === '{' || nx === '}'){ out += nx; i += 2; continue; }
+      if(nx === "'"){ const b = parseInt(rtf.substr(i+2, 2), 16); out += CP1252[b] || String.fromCharCode(b); i += 4; continue; }
+      if(nx === '~'){ out += '\u00a0'; i += 2; continue; }
+      if(nx === '\n' || nx === '\r'){ out += '\n'; i += 2; continue; }
+      const m = /^\\([a-zA-Z]+)(-?\d+)? ?/.exec(rtf.slice(i, i + 48));
+      if(!m){ i += 2; continue; }
+      i += m[0].length;
+      const w = m[1];
+      if(w === 'uc'){ uc = +m[2] || 0; continue; }
+      if(w === 'u'){
+        out += String.fromCharCode((+m[2] + 65536) % 65536);
+        for(let k = 0; k < uc && i < n; k++){                 // skip the fallback character(s)
+          if(rtf[i] === '\\' && rtf[i+1] === "'") i += 4; else if(rtf[i] === '\\' || rtf[i] === '{' || rtf[i] === '}') break; else i++;
+        }
+        continue;
+      }
+      if(RTF_CHARS[w]) out += RTF_CHARS[w];
+      continue;
+    }
+    if(c !== '\r' && c !== '\n') out += c;                    // raw line breaks are not text in RTF
+    i++;
+  }
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /* ════════ script library ════════ */
@@ -1342,6 +1647,8 @@ function openHelp(){
 <p>Turn on Flip ↔ for a beam-splitter hood. The preview mirrors too, so what you see is what the talent reads.</p>
 <h3>Two devices</h3>
 <p>Run <code style="color:var(--cyan)">prompter_server.py</code> on the laptop, then open its address on the iPad and on your phone. Everything stays locked together over the local network.</p>
+<h3>Stream Deck</h3>
+<p>With the server running, Bitfocus Companion can drive this console over HTTP: <code style="color:var(--cyan)">/cmd/roll</code>, <code style="color:var(--cyan)">/cmd/next_cue</code>, <code style="color:var(--cyan)">/cmd/set_wpm=160</code> and the rest, with <code style="color:var(--cyan)">/cmd/state</code> for button feedback. The <b>Deck</b> lamp in the top bar is lit on the console that runs those commands; click it on another console to move them there.</p>
 <h3>Keyboard</h3>
 <div class="kb">
   <kbd>Space</kbd><span>Roll / hold</span>
@@ -1398,6 +1705,7 @@ function startDisplay(){
   document.addEventListener('visibilitychange', relock);
 
   window.addEventListener('resize', layoutDisplay);
+  Sync.reopen();
   layoutDisplay();
   send({ type:'hello' });
   setTimeout(() => send({ type:'hello' }), 900);
@@ -1408,15 +1716,22 @@ function startOperator(){
   role = 'operator';
   document.body.className = 'mode-operator';
   $('#boot').style.display = 'none';
+  Sync.reopen();
   wireOperator();
   paintStyleControls();
   paintLink();
-
-  const last = libraryList()[0];
-  const seed = last ? last.text : $('#script').placeholder;
-  $('#script').value = seed;
-  loadScript(seed, last ? last.name : 'Sample');
   requestAnimationFrame(opLoop);
+  setInterval(checkEnd, 250);
+
+  /* If the server already holds a session (another console, or this page before
+     a reload), join it where it is. Otherwise start from the last script used. */
+  Sync.ready.then(() => {
+    if(Sync.mode === 'server' && Sync.session) return;   // the replay brings script, style and place
+    const last = libraryList()[0];
+    const seed = last ? last.text : $('#script').placeholder;
+    $('#script').value = seed;
+    loadScript(seed, last ? last.name : 'Sample');
+  });
 }
 
 /* role from URL, or ask */
