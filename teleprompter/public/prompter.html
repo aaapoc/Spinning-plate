@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Prompter">
+  <meta name="theme-color" content="#000000">
+  <link rel="manifest" href="/manifest-prompter.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <title>Prompter display</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/prompter.css">
+</head>
+<body class="prompter">
+  <div id="stage" aria-label="Teleprompter text"></div>
+  <div id="offline" class="offline-dot" hidden title="Not connected to the Mac"></div>
+
+  <div id="start" class="start">
+    <div class="start-card">
+      <div class="start-kicker">Prompter display</div>
+      <h1 id="startTitle">Ready when you are</h1>
+      <p class="start-status"><span class="status-dot" id="startDot"></span><span id="startStatus">Connecting to the Mac…</span></p>
+      <button class="btn primary start-go" id="startBtn"><i data-icon="play"></i>Start prompter</button>
+      <p class="start-note" id="startNote">Tapping start keeps this screen awake and goes full screen where possible.</p>
+      <p class="start-tip" id="installTip" hidden>Tip: for a true full-screen app, tap <b>Share</b> → <b>Add to Home Screen</b> in Safari, then open Prompter from the home screen.</p>
+    </div>
+  </div>
+
+  <div id="hud" class="hud" hidden>
+    <div class="hud-row hud-status">
+      <span class="status-dot" id="hudDot"></span>
+      <span id="hudStatus">Connecting…</span>
+      <span class="hud-title" id="hudTitle"></span>
+    </div>
+    <div class="hud-row">
+      <button class="btn" data-act="prevCue" aria-label="Previous cue"><i data-icon="prev"></i></button>
+      <button class="btn primary hud-play" data-act="toggle"><i data-icon="play"></i><span>Play</span></button>
+      <button class="btn" data-act="nextCue" aria-label="Next cue"><i data-icon="next"></i></button>
+      <span class="hud-sep"></span>
+      <button class="btn" id="mirrorBtn"><i data-icon="mirror"></i><span>Mirror</span></button>
+      <button class="btn" id="fsBtn"><i data-icon="fullscreen"></i><span>Full screen</span></button>
+      <a class="btn ghost" href="/" aria-label="Home"><i data-icon="home"></i></a>
+    </div>
+    <div class="hud-hint">Tap the text to hide · control it from the remote or the Mac</div>
+  </div>
+
+  <script src="/js/shared.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/view.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/keys.js"></script>
+  <script src="/js/wake.js"></script>
+  <script src="/js/prompter.js"></script>
+</body>
+</html>

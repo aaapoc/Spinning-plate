@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Remote">
+  <meta name="theme-color" content="#0b0b0d">
+  <link rel="manifest" href="/manifest-remote.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-remote-180.png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <title>Prompter remote</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/remote.css">
+</head>
+<body class="remote">
+  <div class="r-app" id="app">
+    <header class="r-top">
+      <div class="r-status" id="status" role="status">
+        <span class="status-dot warn" id="dot"></span>
+        <span id="statusText">Connecting…</span>
+      </div>
+      <div class="r-title" id="title"></div>
+      <button class="r-icon" id="lockBtn" aria-label="Lock the controls"><i data-icon="unlock"></i></button>
+      <button class="r-icon" id="menuBtn" aria-label="Settings and scripts"><i data-icon="sliders"></i></button>
+    </header>
+
+    <section class="r-view">
+      <div class="r-mini" id="mini"></div>
+      <div class="r-mini-hint" id="miniHint">Drag to scroll · tap a line to jump there</div>
+    </section>
+
+    <section class="r-info">
+      <div class="r-section-row">
+        <span class="r-section" id="secLabel">Start</span>
+        <span class="r-times" id="times"></span>
+      </div>
+      <div class="r-progress" id="progress" aria-hidden="true">
+        <div class="r-progress-fill" id="progFill"></div>
+        <div class="r-ticks" id="ticks"></div>
+      </div>
+    </section>
+
+    <section class="r-controls" id="controls">
+      <button class="r-btn a-prev" data-act="prevCue"><i data-icon="prev"></i><span>Prev cue</span></button>
+      <button class="r-btn a-retake" data-act="retake"><i data-icon="retake"></i><span>Retake</span></button>
+      <button class="r-btn a-next" data-act="nextCue"><span>Next cue</span><i data-icon="next"></i></button>
+
+      <button class="r-btn r-play a-play" id="playBtn" data-act="toggle">
+        <span class="r-play-icon" id="playIcon"></span>
+        <span class="r-play-label" id="playLabel">Play</span>
+      </button>
+
+      <button class="r-btn a-slower" data-act="slower" aria-label="Slower"><i data-icon="minus"></i></button>
+      <div class="r-speed a-speed"><b id="wpm">150</b><small>words / min</small></div>
+      <button class="r-btn a-faster" data-act="faster" aria-label="Faster"><i data-icon="plus"></i></button>
+
+      <button class="r-btn a-back" data-act="lineBack"><i data-icon="up"></i><span>Line back</span></button>
+      <button class="r-btn a-fwd" data-act="lineFwd"><i data-icon="down"></i><span>Line on</span></button>
+
+      <div class="r-locked" id="lockedOverlay" hidden>
+        <div class="r-locked-card">
+          <i data-icon="lock"></i>
+          <b>Controls locked</b>
+          <span>Press and hold here to unlock</span>
+          <div class="r-hold"><div class="r-hold-fill" id="holdFill"></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+  <aside class="sheet" id="sheet" hidden aria-label="Settings">
+    <div class="sheet-head">
+      <b>Prompter settings</b>
+      <button class="r-icon" id="sheetClose" aria-label="Close"><i data-icon="close"></i></button>
+    </div>
+    <div class="sheet-body">
+      <label class="field">
+        <span>Script</span>
+        <select id="scriptSelect"></select>
+      </label>
+
+      <div class="field-row">
+        <span>Text size</span>
+        <div class="stepper">
+          <button class="btn" id="sizeDown" aria-label="Smaller text"><i data-icon="minus"></i></button>
+          <b id="sizeVal">100%</b>
+          <button class="btn" id="sizeUp" aria-label="Bigger text"><i data-icon="plus"></i></button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <span>Countdown before scrolling</span>
+        <div class="seg" id="countdownSeg">
+          <button data-v="0">Off</button><button data-v="3">3 s</button><button data-v="5">5 s</button>
+        </div>
+      </div>
+
+      <label class="field-row switch-row">
+        <span>Stop at each cue<small>Pauses when the next section reaches the reading line</small></span>
+        <span class="switch"><input type="checkbox" id="autoStop"><span></span></span>
+      </label>
+
+      <label class="field-row switch-row">
+        <span>Mirror the prompter<small>On for beam-splitter glass</small></span>
+        <span class="switch"><input type="checkbox" id="mirrorX"><span></span></span>
+      </label>
+
+      <label class="field-row switch-row">
+        <span>Dim lines already read</span>
+        <span class="switch"><input type="checkbox" id="dimRead"><span></span></span>
+      </label>
+
+      <div class="field-row">
+        <span>Jump</span>
+        <button class="btn" id="topBtn"><i data-icon="top"></i>Back to the top</button>
+      </div>
+
+      <p class="sheet-note" id="wakeNote">Keep this phone awake: Settings → Display &amp; Brightness → Auto-Lock → Never.</p>
+    </div>
+  </aside>
+
+  <script src="/js/shared.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/view.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/keys.js"></script>
+  <script src="/js/wake.js"></script>
+  <script src="/js/remote.js"></script>
+</body>
+</html>

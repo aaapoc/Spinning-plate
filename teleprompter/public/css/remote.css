@@ -1,0 +1,434 @@
+html,
+body.remote {
+  height: 100%;
+  overflow: hidden;
+}
+body.remote {
+  position: fixed;
+  inset: 0;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.r-app {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(110px, 1fr) auto auto;
+  gap: 10px;
+  padding: calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+    calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+
+/* Header */
+.r-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+}
+.r-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  min-width: 0;
+}
+.r-status.ok {
+  color: var(--text);
+}
+.r-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.r-icon .ico {
+  width: 22px;
+  height: 22px;
+}
+.r-icon.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Live mini view */
+.r-view {
+  position: relative;
+  min-height: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #000;
+}
+.r-mini {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.r-mini-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+.r-mini-hint.gone {
+  opacity: 0;
+}
+body.remote .toast {
+  top: calc(64px + env(safe-area-inset-top));
+  bottom: auto;
+  transform: translate(-50%, -12px);
+}
+body.remote .toast.show {
+  transform: translate(-50%, 0);
+}
+.r-view.scrubbing {
+  border-color: var(--accent);
+}
+
+/* Section, times, progress */
+.r-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.r-section-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 20px;
+}
+.r-section {
+  font-weight: 700;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r-section .num {
+  color: var(--accent);
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.r-times {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.r-progress {
+  position: relative;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  touch-action: none;
+}
+.r-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 201, 60, 0.18), rgba(255, 201, 60, 0.42));
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+.r-ticks .tick {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.r-ticks .tick.past {
+  opacity: 0.45;
+}
+
+/* Controls */
+.r-controls {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.r-btn {
+  min-height: clamp(50px, 7.2vh, 64px);
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-weight: 650;
+  font-size: 15px;
+  transition: background 0.1s, transform 0.06s;
+}
+.r-btn .ico {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.r-btn.is-pressed {
+  background: var(--panel-3);
+  transform: scale(0.97);
+}
+.a-prev,
+.a-retake,
+.a-next,
+.a-slower,
+.a-speed,
+.a-faster {
+  grid-column: span 2;
+}
+.a-back,
+.a-fwd {
+  grid-column: span 3;
+  min-height: clamp(46px, 6.4vh, 56px);
+  color: var(--muted);
+}
+.a-retake {
+  color: var(--accent);
+}
+.a-play {
+  grid-column: 1 / -1;
+  min-height: clamp(78px, 12vh, 108px);
+  border: 0;
+  background: var(--go);
+  color: var(--go-ink);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  gap: 14px;
+}
+.a-play.is-pressed {
+  background: var(--go);
+  filter: brightness(0.92);
+}
+.r-play-icon .ico {
+  width: 34px;
+  height: 34px;
+}
+.a-play.is-playing {
+  background: #26262c;
+  color: var(--text);
+  box-shadow: inset 0 0 0 2px var(--go);
+}
+.a-play.is-playing .r-play-icon {
+  color: var(--go);
+}
+.a-play.is-counting {
+  background: var(--warn);
+  color: #261600;
+  box-shadow: none;
+}
+.a-slower .ico,
+.a-faster .ico {
+  width: 28px;
+  height: 28px;
+}
+.r-speed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.r-speed b {
+  font-size: 26px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.r-speed small {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Locked state */
+.r-locked {
+  position: absolute;
+  inset: -4px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: rgba(11, 11, 13, 0.84);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  touch-action: none;
+}
+.r-locked-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.r-locked-card b {
+  color: var(--text);
+  font-size: 18px;
+}
+.r-locked-card .ico {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+}
+.r-hold {
+  width: 180px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+.r-hold-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+}
+
+/* Settings sheet */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-height: 86vh;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--panel);
+  border-top: 1px solid var(--line-2);
+  border-radius: 20px 20px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.5);
+}
+.sheet-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px 18px;
+  background: var(--panel);
+  font-size: 16px;
+}
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 18px 20px;
+}
+.sheet-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+
+/* Phone on its side: script on the left, buttons on the right. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .r-app {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top"
+      "view controls"
+      "info controls";
+    column-gap: 14px;
+    row-gap: 8px;
+  }
+  .r-top {
+    grid-area: top;
+    min-height: 40px;
+  }
+  .r-view {
+    grid-area: view;
+  }
+  .r-info {
+    grid-area: info;
+  }
+  .r-controls {
+    grid-area: controls;
+    grid-template-rows: 1fr 1.5fr 1fr 0.9fr;
+  }
+  .r-btn,
+  .a-back,
+  .a-fwd,
+  .a-play {
+    min-height: 0;
+  }
+  .r-btn:not(.a-play) span {
+    font-size: 13px;
+  }
+  .a-play {
+    font-size: 22px;
+  }
+  .sheet {
+    left: auto;
+    top: 0;
+    width: min(420px, 62vw);
+    max-height: none;
+    border-radius: 20px 0 0 20px;
+    border-top: 0;
+    border-left: 1px solid var(--line-2);
+  }
+}
+
+/* Very narrow phones: icons only on the small buttons. */
+@media (max-width: 350px) {
+  .a-prev span,
+  .a-next span {
+    display: none;
+  }
+}

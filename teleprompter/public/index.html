@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0d">
+  <meta name="apple-mobile-web-app-title" content="Prompter">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <title>Prompter</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <style>
+    body { min-height: 100vh; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px 48px; }
+    .head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .logo { width: 44px; height: 44px; border-radius: 11px; background: url("/icons/icon.svg") center / cover; }
+    h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+    .conn { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; font-size: 14px; }
+    .lead { color: var(--muted); font-size: 16px; line-height: 1.55; margin: 14px 0 26px; max-width: 640px; }
+    .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .tile { display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); color: var(--text); text-decoration: none; transition: border-color .15s, transform .1s; }
+    .tile:hover { border-color: var(--accent); }
+    .tile:active { transform: scale(.99); }
+    .tile .ico { width: 30px; height: 30px; color: var(--accent); }
+    .tile b { font-size: 19px; }
+    .tile span { color: var(--muted); line-height: 1.5; font-size: 14px; }
+    .tile .dev { margin-top: auto; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+    h2 { font-size: 18px; margin: 38px 0 12px; }
+    .qr-row { display: grid; grid-template-columns: repeat(2, minmax(0, 260px)); gap: 14px; }
+    .qr-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+    .qr { width: 180px; height: 180px; border-radius: 10px; overflow: hidden; background: #fff; }
+    .qr svg { display: block; width: 100%; height: 100%; }
+    .qr-card code { font: 13px "SF Mono", Menlo, monospace; color: var(--muted); user-select: all; word-break: break-all; text-align: center; }
+    .host { max-width: 534px; margin-top: 12px; }
+    ol.steps { color: var(--muted); line-height: 1.7; padding-left: 20px; max-width: 720px; }
+    ol.steps b { color: var(--text); }
+    @media (max-width: 760px) { .tiles { grid-template-columns: 1fr; } .qr-row { grid-template-columns: 1fr 1fr; } .qr { width: 100%; height: auto; aspect-ratio: 1; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div class="logo"></div>
+      <h1>Prompter</h1>
+      <div class="conn"><span class="status-dot warn" id="dot"></span><span id="connText">Connecting…</span></div>
+    </div>
+    <p class="lead">Write and cue scripts on the MacBook, put the prompter display on the iPad under the glass, and run the take from your phone on the tripod. Every screen stays in sync over Wi-Fi.</p>
+
+    <div class="tiles">
+      <a class="tile" href="/editor"><i data-icon="file"></i><b>Editor</b><span>Write and import scripts, place cue points, adjust text size and mirroring, and control playback.</span><span class="dev">MacBook</span></a>
+      <a class="tile" href="/prompter"><i data-icon="mirror"></i><b>Prompter display</b><span>The mirrored, scrolling script the talent reads through the beam-splitter glass.</span><span class="dev">iPad in the rig</span></a>
+      <a class="tile" href="/remote"><i data-icon="sliders"></i><b>Remote</b><span>Big one-handed buttons: play, pause, speed, retake and cue jumps, plus a live view of the script.</span><span class="dev">iPhone on the tripod</span></a>
+    </div>
+
+    <h2>Open it on the iPad and iPhone</h2>
+    <div class="qr-row" id="links">
+      <div class="qr-card"><b>iPad · Prompter</b><div class="qr" data-qr="prompter"></div><code data-url="prompter"></code></div>
+      <div class="qr-card"><b>iPhone · Remote</b><div class="qr" data-qr="remote"></div><code data-url="remote"></code></div>
+      <label class="field host" data-hosts-row style="grid-column: 1 / -1">Address<select data-hosts></select></label>
+    </div>
+
+    <h2>On the day</h2>
+    <ol class="steps">
+      <li>Start the server on the MacBook (double-click <b>Start Teleprompter</b>). The editor opens.</li>
+      <li>Scan the codes above. On each device tap <b>Share → Add to Home Screen</b> once, so it opens like an app.</li>
+      <li>On the iPad tap <b>Start prompter</b>, then mount it in the rig. The text is mirrored for the glass.</li>
+      <li>Mount the phone behind the camera. Press <b>Play</b>; use <b>Retake</b> to jump back to where the take began.</li>
+    </ol>
+  </div>
+
+  <script src="/js/vendor/qrcode.js"></script>
+  <script src="/js/shared.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/ui.js"></script>
+  <script>
+    UI.hydrateIcons();
+    UI.mountDeviceLinks(document.getElementById('links'));
+    TP.on('connection', (ok) => {
+      document.getElementById('dot').className = 'status-dot ' + (ok ? 'ok' : 'warn');
+      document.getElementById('connText').textContent = ok ? 'Server running' : 'Reconnecting…';
+    });
+    TP.connect('home');
+  </script>
+</body>
+</html>

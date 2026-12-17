@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0b0d">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <title>Prompter editor</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/editor.css">
+</head>
+<body class="editor">
+  <header class="e-top">
+    <a class="e-brand" href="/"><span class="e-logo"></span>Prompter</a>
+    <div class="e-conn" id="conn"><span class="status-dot warn" id="connDot"></span><span id="connText">Connecting…</span></div>
+    <div class="e-devices" id="devices"></div>
+    <div class="e-top-actions">
+      <button class="btn" id="helpBtn"><i data-icon="help"></i>Shortcuts</button>
+      <button class="btn primary" id="connectBtn"><i data-icon="qr"></i>Connect iPad &amp; iPhone</button>
+    </div>
+  </header>
+
+  <main class="e-main">
+    <!-- Script library -->
+    <aside class="e-lib">
+      <div class="e-lib-head">
+        <b>Scripts</b>
+        <div class="e-lib-actions">
+          <button class="btn small" id="newBtn" title="New script"><i data-icon="plus"></i>New</button>
+          <button class="btn small" id="importBtn" title="Import .txt files"><i data-icon="upload"></i>Import</button>
+          <input type="file" id="importInput" accept=".txt,.md,.text,.fountain,text/plain" multiple hidden>
+        </div>
+      </div>
+      <ul class="e-lib-list" id="libList"></ul>
+      <p class="e-lib-tip">Drop .txt files anywhere to import them.</p>
+    </aside>
+
+    <!-- Script text -->
+    <section class="e-write">
+      <div class="e-write-head">
+        <input class="e-title" id="titleInput" placeholder="Script title" aria-label="Script title" spellcheck="false">
+        <div class="e-write-actions">
+          <button class="btn small ghost" id="exportBtn" title="Download as .txt"><i data-icon="download"></i>Export</button>
+          <button class="btn small ghost danger" id="deleteBtn" title="Delete this script"><i data-icon="trash"></i>Delete</button>
+        </div>
+      </div>
+      <div class="e-toolbar">
+        <button class="btn small" id="cueBtn" title="Insert a cue point at the cursor"><i data-icon="cue"></i>Add cue</button>
+        <button class="btn small" id="noteBtn" title="Wrap the selection in [brackets] as a note for the talent"><i data-icon="note"></i>Note</button>
+        <button class="btn small" id="gotoBtn" title="Move the prompter to the line with the cursor (⌘↵)"><i data-icon="target"></i>Prompt from cursor <kbd>⌘↵</kbd></button>
+        <span class="e-stats" id="stats"></span>
+      </div>
+      <textarea id="text" class="e-text" spellcheck="true" placeholder="Paste or type the script here.
+
+# Intro
+Start a line with # and a space to make a cue point.
+[Text in square brackets] is a note for the talent.
+*Asterisks* add emphasis."></textarea>
+      <div class="e-syntax">
+        <span><code># Name</code> cue point</span>
+        <span><code>[note]</code> talent note, not read</span>
+        <span><code>*word*</code> emphasis</span>
+        <span>Blank line = pause</span>
+      </div>
+    </section>
+
+    <!-- Live preview and controls -->
+    <section class="e-side">
+      <div class="e-preview-head">
+        <b>Live preview</b>
+        <span class="e-preview-meta" id="previewMeta">4:3</span>
+        <label class="switch e-mini-switch" title="Show the text as it appears on the screen under the glass"><input type="checkbox" id="previewMirror"><span></span>Mirrored</label>
+      </div>
+      <div class="e-preview-wrap" id="previewWrap">
+        <div class="e-preview" id="preview"></div>
+      </div>
+      <p class="e-preview-tip">Scroll over the preview to move the prompter · click a line to jump</p>
+
+      <div class="e-transport">
+        <button class="btn" data-act="prevCue" title="Previous cue ( [ )"><i data-icon="prev"></i></button>
+        <button class="btn" data-act="retake" title="Retake (R)"><i data-icon="retake"></i>Retake</button>
+        <button class="btn primary e-play" id="playBtn" data-act="toggle" title="Play / pause (Space)"><i data-icon="play"></i><span>Play</span></button>
+        <button class="btn" data-act="nextCue" title="Next cue ( ] )"><i data-icon="next"></i></button>
+      </div>
+
+      <div class="e-speed">
+        <button class="btn" id="slowerBtn" aria-label="Slower"><i data-icon="minus"></i></button>
+        <div class="e-speed-val"><b id="wpm">150</b><span>words per minute</span></div>
+        <button class="btn" id="fasterBtn" aria-label="Faster"><i data-icon="plus"></i></button>
+      </div>
+      <input type="range" id="speedRange" min="40" max="400" step="5" aria-label="Speed in words per minute">
+      <div class="e-times" id="times"></div>
+
+      <div class="e-tabs" role="tablist">
+        <button role="tab" class="on" data-tab="cues">Cues</button>
+        <button role="tab" data-tab="display">Display</button>
+        <button role="tab" data-tab="playback">Playback</button>
+      </div>
+
+      <div class="e-tab" data-panel="cues">
+        <ol class="e-cues" id="cueList"></ol>
+        <p class="e-empty" id="cueEmpty">No cues yet. Put the cursor where a section starts and click <b>Add cue</b>, or type a line like <code># Take 2</code>.</p>
+      </div>
+
+      <div class="e-tab" data-panel="display" hidden>
+        <div class="e-slider"><label for="s-fontScale">Text size <output id="o-fontScale"></output></label><input type="range" id="s-fontScale" min="0.03" max="0.16" step="0.001"></div>
+        <div class="e-slider"><label for="s-lineHeight">Line spacing <output id="o-lineHeight"></output></label><input type="range" id="s-lineHeight" min="1" max="2.2" step="0.05"></div>
+        <div class="e-slider"><label for="s-margin">Side margins <output id="o-margin"></output></label><input type="range" id="s-margin" min="0" max="0.3" step="0.005"></div>
+        <div class="e-slider"><label for="s-readingLine">Reading line <output id="o-readingLine"></output></label><input type="range" id="s-readingLine" min="0.08" max="0.75" step="0.01"></div>
+        <div class="e-grid2">
+          <label class="field">Font
+            <select id="s-font">
+              <option value="system">San Francisco</option>
+              <option value="helvetica">Helvetica</option>
+              <option value="verdana">Verdana (wide)</option>
+              <option value="georgia">Georgia (serif)</option>
+              <option value="mono">Monospace</option>
+            </select>
+          </label>
+          <label class="field">Weight
+            <select id="s-weight">
+              <option value="400">Regular</option>
+              <option value="500">Medium</option>
+              <option value="600">Semibold</option>
+              <option value="700">Bold</option>
+              <option value="800">Heavy</option>
+            </select>
+          </label>
+          <label class="field">Colors
+            <select id="s-theme">
+              <option value="white">White on black</option>
+              <option value="yellow">Yellow on black</option>
+              <option value="paper">Black on white</option>
+            </select>
+          </label>
+          <label class="field">Align
+            <select id="s-align">
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+            </select>
+          </label>
+        </div>
+        <label class="field-row switch-row"><span>Mirror horizontally<small>On for beam-splitter glass</small></span><span class="switch"><input type="checkbox" id="s-mirrorX"><span></span></span></label>
+        <label class="field-row switch-row"><span>Flip vertically<small>For rigs where the screen is upside down</small></span><span class="switch"><input type="checkbox" id="s-mirrorY"><span></span></span></label>
+        <label class="field-row switch-row"><span>Reading-line arrows</span><span class="switch"><input type="checkbox" id="s-showMarker"><span></span></span></label>
+        <label class="field-row switch-row"><span>Dim lines already read</span><span class="switch"><input type="checkbox" id="s-dimRead"><span></span></span></label>
+        <label class="field-row switch-row"><span>Show cue labels to the talent</span><span class="switch"><input type="checkbox" id="s-showCues"><span></span></span></label>
+        <label class="field-row switch-row"><span>Show [notes] to the talent</span><span class="switch"><input type="checkbox" id="s-showNotes"><span></span></span></label>
+        <label class="field-row switch-row"><span>ALL CAPS</span><span class="switch"><input type="checkbox" id="s-uppercase"><span></span></span></label>
+        <button class="btn small ghost" id="resetDisplay">Reset display settings</button>
+      </div>
+
+      <div class="e-tab" data-panel="playback" hidden>
+        <label class="field-row switch-row"><span>Stop at each cue<small>Pauses by itself when the next section reaches the reading line. Good for shooting section by section.</small></span><span class="switch"><input type="checkbox" id="s-autoStop"><span></span></span></label>
+        <div class="field-row"><span>Countdown before scrolling<small>Shows 3-2-1 on the prompter after you press play</small></span>
+          <div class="seg" id="countdownSeg"><button data-v="0">Off</button><button data-v="3">3 s</button><button data-v="5">5 s</button></div>
+        </div>
+        <div class="field-row"><span>Jump</span><button class="btn small" id="topBtn"><i data-icon="top"></i>Back to the top</button></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Connect devices -->
+  <div class="modal-backdrop" id="connectModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="connectTitle">
+      <div class="modal-head">
+        <h2 id="connectTitle">Connect the iPad and iPhone</h2>
+        <button class="btn ghost" data-close aria-label="Close"><i data-icon="close"></i></button>
+      </div>
+      <p class="modal-lead">Put both on the same Wi-Fi as this Mac, then point each camera at its code.</p>
+      <div class="qr-grid">
+        <div class="qr-card">
+          <div class="qr-label">iPad · Prompter display</div>
+          <div class="qr" data-qr="prompter"></div>
+          <code data-url="prompter"></code>
+        </div>
+        <div class="qr-card">
+          <div class="qr-label">iPhone · Remote</div>
+          <div class="qr" data-qr="remote"></div>
+          <code data-url="remote"></code>
+        </div>
+      </div>
+      <label class="field qr-host" data-hosts-row>Address
+        <select data-hosts></select>
+      </label>
+      <ul class="modal-tips">
+        <li>In Safari, tap <b>Share → Add to Home Screen</b> on each device. Next time, open it like an app.</li>
+        <li>Set <b>Auto-Lock → Never</b> on both (Settings → Display &amp; Brightness) for the shoot.</li>
+        <li>If a code won't load, check the devices are on the same network and the Mac allowed incoming connections for Node.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Shortcuts -->
+  <div class="modal-backdrop" id="helpModal" hidden>
+    <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-head">
+        <h2 id="helpTitle">Keyboard &amp; clicker shortcuts</h2>
+        <button class="btn ghost" data-close aria-label="Close"><i data-icon="close"></i></button>
+      </div>
+      <p class="modal-lead">These work on the Mac and on the iPad. A Bluetooth presentation clicker or foot pedal sends the same keys, so it works too.</p>
+      <table class="keys" id="keysTable"></table>
+      <p class="modal-lead">In the script editor: <kbd>⌘</kbd> <kbd>↵</kbd> prompts from the cursor line. Press <kbd>Esc</kbd> to leave the text box so the shortcuts work.</p>
+    </div>
+  </div>
+
+  <div class="drop-hint" id="dropHint" hidden><div>Drop .txt files to import</div></div>
+
+  <script src="/js/vendor/qrcode.js"></script>
+  <script src="/js/shared.js"></script>
+  <script src="/js/client.js"></script>
+  <script src="/js/view.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/keys.js"></script>
+  <script src="/js/editor.js"></script>
+</body>
+</html>
