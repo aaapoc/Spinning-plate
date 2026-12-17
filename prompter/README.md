@@ -2,6 +2,8 @@
 
 A browser teleprompter with a separate operator console and talent screen.
 
+![The operator console mid-read, driven from a Stream Deck](console.png)
+
 Three files, kept in the same folder:
 
 - `teleprompter.html` — the whole app
