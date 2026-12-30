@@ -3,7 +3,7 @@
 RAV4 watch for Bronte Auto Services (Burlington).
 
 Reads the dealer's vehicle sitemap, which lists only unsold cars, and sends an
-ntfy push when a RAV4 (or another Toyota SUV) appears or changes price.
+ntfy push when a Toyota SUV (RAV4, Highlander, etc.) appears or changes price.
 Standard library only. Forces IPv4, because this NAS times out over IPv6.
 
   NTFY_TOPIC=your-topic /bin/python3 rav4_watch.py --once    one check (Task Scheduler)
@@ -25,13 +25,14 @@ from html.parser import HTMLParser
 MAX_PRICE = 15000        # "in budget" ceiling, before HST
 HST = 0.13
 
-# Loud alert at any price. Over-budget ones are labelled as such.
-PRIMARY = [r"\brav[\s-]?4\b"]
+# Any Toyota SUV: loud alert at any price. Over-budget ones are labelled as such.
+PRIMARY = [r"\brav[\s-]?4\b", r"\bhighlander\b", r"\bvenza\b", r"\b4[\s-]?runner\b",
+           r"\bc-?hr\b", r"\bcorolla[\s-]cross\b", r"\bsequoia\b", r"\bfj[\s-]?cruiser\b",
+           r"\bland[\s-]?cruiser\b", r"\bbz4x\b", r"\bcrown signia\b"]
 
 # Normal alert, only when in budget or when no price is posted.
-# Add others here if you like, e.g. r"\bcr-?v\b", r"\bforester\b"
-SECONDARY = [r"\bhighlander\b", r"\bvenza\b", r"\b4[\s-]?runner\b",
-             r"\bc-hr\b", r"\bcorolla cross\b"]
+# Add other makes here if you like, e.g. r"\bcr-?v\b", r"\bforester\b"
+SECONDARY = []
 
 HEARTBEAT_DAYS = 7       # silent "still running" message
 FAILS_BEFORE_ALERT = 8   # about 2 hours at one check per 15 minutes
@@ -256,7 +257,7 @@ def check():
                     car["price"] = old["price"]    # retry next run
         elif wanted:
             loud = car["kind"] == "primary"
-            car["alerted"] = push(("RAV4 at Bronte: " if loud else "Toyota SUV at Bronte: ") + name,
+            car["alerted"] = push(("Toyota SUV at Bronte: " if loud else "Car at Bronte: ") + name,
                                   details(car), 5 if loud and in_budget else 4 if loud else 3,
                                   url, ["red_car"])
         cars[url] = car
@@ -270,10 +271,10 @@ def check():
         del cars[url]
 
     matches = [c for c in cars.values() if c["kind"] == "primary"]
-    log("OK: %d cars available, %d RAV4" % (len(listed), len(matches)))
+    log("OK: %d cars available, %d Toyota SUV" % (len(listed), len(matches)))
     if time.time() - state.get("heartbeat", 0) > HEARTBEAT_DAYS * 86400:
         if push("RAV4 watch is running",
-                "%d cars available at Bronte, %d RAV4." % (len(listed), len(matches)), 1):
+                "%d cars available at Bronte, %d Toyota SUV." % (len(listed), len(matches)), 1):
             state["heartbeat"] = time.time()
     save_state(state)
     return 0
@@ -286,7 +287,7 @@ def probe():
         info = read_vehicle(url)
         kind = classify(name, info["h1"], info["page_title"])
         print("  %-9s %-9s %-11s %s" % (
-            {"primary": "RAV4", "secondary": "TOYOTASUV", "other": "-"}[kind],
+            {"primary": "TOYOTASUV", "secondary": "OTHERSUV", "other": "-"}[kind],
             money(info["price"]) if info["price"] else "no price",
             "{:,} km".format(info["km"]) if info["km"] else "? km", name or info["h1"]))
         time.sleep(0.5)
